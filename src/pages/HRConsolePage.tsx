@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+
 import {
   Award, CheckCircle2, FileText, Loader2, Mail, Plus, Search,
   Settings, Trash2, User, Users, X, XCircle, Briefcase
@@ -199,7 +199,7 @@ export function HRConsolePage() {
           {loading ? <p className="text-cream/60 text-sm">Loading applications...</p> :
             filteredApps.length === 0 ? <p className="text-cream/60 text-sm">No applications found.</p> :
             filteredApps.map((app) => (
-              <motion.div key={app.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+              <div key={app.id}
                 className="hm-card p-5 flex flex-col md:flex-row md:items-center gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -240,7 +240,7 @@ export function HRConsolePage() {
                     </button>
                   )}
                 </div>
-              </motion.div>
+              </div>
             ))
           }
         </div>
