@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { downloadOfficialDocumentPdf } from '../lib/pdfGenerator';
 
 export function PortalPage() {
-  const { profile, isHR } = useAuth();
+  const { user, profile, profileError, loading, isHR, refreshProfile, signOut } = useAuth();
   const [todayLog, setTodayLog] = useState<AttendanceLog | null>(null);
   const [punchLoading, setPunchLoading] = useState(false);
   const [certs, setCerts] = useState<GeneratedDocument[]>([]);
@@ -80,7 +80,39 @@ export function PortalPage() {
     setPunchLoading(false);
   };
 
-  if (!profile) return null;
+  if (loading) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center text-cream/60 font-mono text-sm">
+        Loading your HMorix portal...
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16">
+        <div className="hm-card p-6 sm:p-8 space-y-4 border-red-500/30">
+          <p className="font-mono text-xs text-lime uppercase">Profile Setup Required</p>
+          <h1 className="font-display text-2xl font-bold text-cream">Unable to load your profile</h1>
+          <p className="text-sm text-cream/70">
+            Signed in as <code className="text-lime">{user?.email}</code>, but the <code className="text-lime">profiles</code> table returned no record.
+          </p>
+          {profileError && (
+            <div className="p-3 rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-mono">
+              {profileError}
+            </div>
+          )}
+          <p className="text-xs text-cream/55">
+            Make sure you have run <code>supabase/schema.sql</code> and <code>supabase/storage.sql</code> in your Supabase SQL Editor.
+          </p>
+          <div className="flex flex-wrap gap-3 pt-2">
+            <button onClick={() => refreshProfile()} className="hm-btn-primary">Retry</button>
+            <button onClick={() => signOut()} className="hm-btn-secondary">Sign Out</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const statusColor: Record<string, string> = {
     onboarding: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/40',

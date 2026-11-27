@@ -49,7 +49,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: error?.message || 'Failed to create admin user' });
     }
 
-    await supabase.from('profiles').upsert({
+    const { error: profileErr } = await supabase.from('profiles').upsert({
       id: data.user.id,
       email,
       full_name: fullName,
@@ -60,6 +60,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       employment_type: 'full_time',
       status: 'active'
     });
+
+    if (profileErr) {
+      return res.status(500).json({
+        error: `Auth user created, but profiles table failed: ${profileErr.message}. Please run supabase/schema.sql in Supabase SQL Editor.`
+      });
+    }
 
     return res.status(200).json({ ok: true, message: 'Initial Admin account created. You can now sign in.' });
   } catch (err: unknown) {
