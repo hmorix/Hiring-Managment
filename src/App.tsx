@@ -13,6 +13,7 @@ import { AttendancePage } from './pages/AttendancePage';
 import { DocumentsPage } from './pages/DocumentsPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { AdminSettingsPage } from './pages/AdminSettingsPage';
+import { ProfileEditPage } from './pages/ProfileEditPage';
 import { useAuth } from './context/AuthContext';
 
 function ProtectedRoute({ children, adminOnly = false }: { children: React.ReactNode; adminOnly?: boolean }) {
@@ -65,6 +66,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <OnboardingPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portal/edit-profile"
+            element={
+              <ProtectedRoute>
+                <ProfileEditPage />
               </ProtectedRoute>
             }
           />

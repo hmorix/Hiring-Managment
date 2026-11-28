@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import {
   Award, CheckCircle2, FileText, Loader2, Mail, Plus, Search,
-  Settings, Trash2, User, Users, X, XCircle, Briefcase
+  Settings, Trash2, User, UserMinus, Users, X, XCircle, Briefcase
 } from 'lucide-react';
 import { supabase, type JobApplication, type Profile } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -54,6 +54,40 @@ export function HRConsolePage() {
   const updateAppStage = async (id: string, stage: string) => {
     await supabase.from('job_applications').update({ stage }).eq('id', id);
     setApplications((prev) => prev.map((a) => a.id === id ? { ...a, stage: stage as JobApplication['stage'] } : a));
+  };
+
+  const updateReviewerNotes = async (id: string, reviewer_notes: string) => {
+    await supabase.from('job_applications').update({ reviewer_notes }).eq('id', id);
+    setApplications((prev) => prev.map((a) => a.id === id ? { ...a, reviewer_notes } : a));
+  };
+
+  const updatePersonRole = async (id: string, role: string) => {
+    await supabase.from('profiles').update({ role }).eq('id', id);
+    setPeople((prev) => prev.map((p) => p.id === id ? { ...p, role: role as Profile['role'] } : p));
+  };
+
+  const offboardPerson = async (person: Profile) => {
+    if (!confirm(`Start offboarding for ${person.full_name}?`)) return;
+    await supabase.from('profiles').update({ status: 'offboarding' }).eq('id', person.id);
+    setPeople((prev) => prev.map((x) => x.id === person.id ? { ...x, status: 'offboarding' } : x));
+    if (session) {
+      await fetch('/api/send-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({
+          to: person.email,
+          subject: `HMorix Offboarding Initiated — ${person.full_name}`,
+          templateType: 'offboarding',
+          html: `
+            <div style="background:#0D0D0D;color:#EAE8E3;font-family:Inter,Arial,sans-serif;padding:32px;border-radius:12px;max-width:620px;margin:0 auto;border:1px solid #262626;">
+              <p style="color:#C8FF00;font-family:monospace;font-size:12px;letter-spacing:2px;">HMORIX TECHNOLOGIES</p>
+              <h1 style="font-size:22px;color:#EAE8E3;margin:12px 0;">Offboarding Checklist Initiated</h1>
+              <p style="color:#CFCBC4;">Hi ${person.full_name}, your offboarding process has been initiated. Please complete your clearance tasks in the <a href="https://hrm.hmorix.in/portal/onboarding" style="color:#C8FF00;">HMorix Portal</a> to receive your Relieving Letter &amp; Certificate.</p>
+            </div>
+          `
+        })
+      });
+    }
   };
 
   const handleProvision = async () => {
@@ -219,6 +253,18 @@ export function HRConsolePage() {
                       ))}
                     </div>
                   )}
+                  <div className="mt-2.5 flex items-center gap-2">
+                    <input
+                      defaultValue={app.reviewer_notes || ''}
+                      onBlur={(e) => {
+                        if (e.target.value !== (app.reviewer_notes || '')) {
+                          updateReviewerNotes(app.id, e.target.value);
+                        }
+                      }}
+                      placeholder="Add HR reviewer notes (auto-saves on blur)..."
+                      className="hm-input !py-1 !px-2.5 text-xs max-w-md"
+                    />
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-2 items-center">
                   <select
@@ -265,13 +311,24 @@ export function HRConsolePage() {
                   <td className="p-3 font-semibold text-cream whitespace-nowrap">{p.full_name}</td>
                   <td className="p-3 text-cream/70 text-xs">{p.email}</td>
                   <td className="p-3">
-                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-lime/15 text-lime capitalize">{p.role}</span>
+                    <select
+                      value={p.role}
+                      onChange={(e) => updatePersonRole(p.id, e.target.value)}
+                      className="hm-input !w-auto !py-1 !px-2 text-xs font-mono"
+                    >
+                      <option value="intern">intern</option>
+                      <option value="employee">employee</option>
+                      <option value="team_leader">team_leader</option>
+                      <option value="hr">hr</option>
+                      <option value="admin">admin</option>
+                    </select>
                   </td>
                   <td className="p-3 text-cream/70 text-xs">{p.department}</td>
                   <td className="p-3">
                     <span className={`text-[10px] font-mono px-2 py-0.5 rounded border capitalize ${
                       p.status === 'active' ? 'bg-lime/15 text-lime border-lime/40' :
                       p.status === 'onboarding' ? 'bg-yellow-500/15 text-yellow-300 border-yellow-500/40' :
+                      p.status === 'offboarding' ? 'bg-orange-500/15 text-orange-300 border-orange-500/40' :
                       'bg-red-500/15 text-red-300 border-red-500/40'
                     }`}>{p.status}</span>
                   </td>
@@ -279,8 +336,15 @@ export function HRConsolePage() {
                   <td className="p-3">
                     <div className="flex gap-1.5">
                       <button onClick={() => { setCertModal(p); setTab('certificates' as AdminTab); }}
+                        title="Issue Certificate / Document"
                         className="p-1.5 rounded bg-obsidian-3 border border-cream/10 hover:border-lime/40 text-cream/70 hover:text-lime transition">
                         <Award className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => offboardPerson(p)}
+                        title="Initiate Offboarding"
+                        className="p-1.5 rounded bg-obsidian-3 border border-cream/10 hover:border-orange-400/40 text-cream/70 hover:text-orange-300 transition">
+                        <UserMinus className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={async () => {
@@ -289,6 +353,7 @@ export function HRConsolePage() {
                             setPeople((prev) => prev.map((x) => x.id === p.id ? { ...x, status: 'terminated' } : x));
                           }
                         }}
+                        title="Terminate"
                         className="p-1.5 rounded bg-obsidian-3 border border-cream/10 hover:border-red-500/40 text-cream/70 hover:text-red-400 transition">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
