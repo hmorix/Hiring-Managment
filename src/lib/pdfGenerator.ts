@@ -398,3 +398,156 @@ export async function downloadOfficialDocumentPdf(doc: GeneratedDocument) {
 
   pdf.save(`${doc.certificate_code}-${doc.recipient_name.replace(/\s+/g, '_')}.pdf`);
 }
+
+export interface PayslipInput {
+  fullName: string;
+  email: string;
+  employeeCode: string;
+  designation: string;
+  department: string;
+  stipendOrCtc: string;
+  monthYear: string; // YYYY-MM
+  daysPresent: number;
+  halfDays: number;
+  approvedLeaves: number;
+  totalMinutes: number;
+}
+
+export async function downloadPayslipPdf(input: PayslipInput) {
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const w = pdf.internal.pageSize.getWidth();
+  const h = pdf.internal.pageSize.getHeight();
+
+  // Letterhead
+  pdf.setFillColor(13, 13, 13);
+  pdf.rect(0, 0, w, 40, 'F');
+  pdf.setFillColor(200, 255, 0);
+  pdf.rect(0, 39, w, 1.5, 'F');
+
+  drawHMorixShield(pdf, 24, 19, 6.2);
+  pdf.setTextColor(234, 232, 227);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(18);
+  pdf.text('HMORIX', 34, 19.5);
+  pdf.setFillColor(200, 255, 0);
+  pdf.roundedRect(62, 14, 9, 5.5, 1, 1, 'F');
+  pdf.setTextColor(13, 13, 13);
+  pdf.setFontSize(7.5);
+  pdf.text('.IN', 66.5, 17.8, { align: 'center' });
+
+  pdf.setTextColor(190, 188, 182);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(8.5);
+  pdf.text('MONTHLY STIPEND & PAYROLL STATEMENT', 34, 26.5);
+  pdf.text('Hathras, Uttar Pradesh 204101, India  |  support@hmorix.in', 34, 32);
+
+  const [yr, mo] = input.monthYear.split('-');
+  const monthLabel = new Date(Number(yr), Number(mo) - 1, 1).toLocaleDateString('en-IN', {
+    month: 'long',
+    year: 'numeric'
+  });
+
+  pdf.setTextColor(18, 18, 18);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(15);
+  pdf.text(`PAYSLIP — ${monthLabel.toUpperCase()}`, 18, 55);
+
+  pdf.setFont('courier', 'normal');
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(95, 95, 95);
+  pdf.text(`Generated: ${new Date().toLocaleDateString('en-IN')}`, w - 18, 55, { align: 'right' });
+
+  // Employee Details Box
+  pdf.setFillColor(246, 246, 244);
+  pdf.setDrawColor(220, 220, 216);
+  pdf.roundedRect(18, 62, w - 36, 30, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(10);
+  pdf.setTextColor(20, 20, 20);
+  pdf.text(input.fullName, 24, 71);
+  pdf.setFont('courier', 'normal');
+  pdf.setFontSize(9);
+  pdf.setTextColor(70, 70, 70);
+  pdf.text(`Employee ID: ${input.employeeCode}`, 24, 78);
+  pdf.text(`Email: ${input.email}`, 24, 84);
+
+  pdf.text(`Designation: ${input.designation}`, w / 2 + 5, 71);
+  pdf.text(`Department: ${input.department}`, w / 2 + 5, 78);
+  pdf.text(`Package: ${input.stipendOrCtc || 'As Agreed'}`, w / 2 + 5, 84);
+
+  // Attendance Summary
+  const numericBase = parseFloat((input.stipendOrCtc || '0').replace(/[^0-9.]/g, '')) || 0;
+  const effectiveDays = input.daysPresent + input.halfDays * 0.5 + input.approvedLeaves;
+  const standardDays = 22;
+  const ratio = numericBase > 0 ? Math.min(1, effectiveDays / standardDays) : 0;
+  const netPayable = Math.round(numericBase * ratio);
+  const hours = `${Math.floor(input.totalMinutes / 60)}h ${input.totalMinutes % 60}m`;
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
+  pdf.setTextColor(18, 18, 18);
+  pdf.text('Attendance & Earnings Breakdown', 18, 108);
+
+  const rows = [
+    ['Standard Working Days', `${standardDays} days`],
+    ['Days Present (Full)', `${input.daysPresent} days`],
+    ['Half Days', `${input.halfDays} days`],
+    ['Approved Paid Leaves', `${input.approvedLeaves} days`],
+    ['Effective Payable Days', `${effectiveDays} days`],
+    ['Total Hours Logged', hours],
+    ['Base Monthly Stipend / CTC', numericBase > 0 ? `INR ${numericBase.toLocaleString('en-IN')}` : input.stipendOrCtc || '—'],
+  ];
+
+  let y = 115;
+  rows.forEach(([k, v], idx) => {
+    if (idx % 2 === 0) {
+      pdf.setFillColor(249, 249, 247);
+      pdf.rect(18, y - 5, w - 36, 9, 'F');
+    }
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(10);
+    pdf.setTextColor(55, 55, 55);
+    pdf.text(k, 23, y + 1);
+    pdf.setFont('courier', 'bold');
+    pdf.setTextColor(20, 20, 20);
+    pdf.text(v, w - 23, y + 1, { align: 'right' });
+    y += 9;
+  });
+
+  // Net Payable Highlight Box
+  pdf.setFillColor(13, 13, 13);
+  pdf.roundedRect(18, y + 6, w - 36, 20, 2, 2, 'F');
+  pdf.setTextColor(200, 255, 0);
+  pdf.setFont('courier', 'bold');
+  pdf.setFontSize(10);
+  pdf.text('CALCULATED NET PAYABLE', 24, y + 18);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(15);
+  pdf.text(
+    numericBase > 0 ? `INR ${netPayable.toLocaleString('en-IN')}` : (input.stipendOrCtc || 'N/A'),
+    w - 24,
+    y + 18.5,
+    { align: 'right' }
+  );
+
+  // Footer note
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(110, 110, 110);
+  pdf.text(
+    'This is a system-generated statement based on verified HMorix Attendance Logs (hrm.hmorix.in).',
+    w / 2,
+    h - 20,
+    { align: 'center' }
+  );
+
+  pdf.setFillColor(13, 13, 13);
+  pdf.rect(0, h - 10, w, 10, 'F');
+  pdf.setTextColor(200, 255, 0);
+  pdf.setFont('courier', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.text(`HMorix Technologies Payroll Statement  •  ${input.employeeCode}  •  ${monthLabel}`, w / 2, h - 3.8, { align: 'center' });
+
+  pdf.save(`Payslip-${input.employeeCode}-${input.monthYear}.pdf`);
+}

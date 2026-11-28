@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Camera, CheckCircle2, Loader2, Save, User } from 'lucide-react';
+import { ArrowLeft, Camera, CheckCircle2, KeyRound, Loader2, Save, User } from 'lucide-react';
 import { supabase, uploadToBucket } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 
@@ -16,6 +16,12 @@ export function ProfileEditPage() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Password change state
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwMessage, setPwMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
     if (!profile) return;
@@ -224,6 +230,90 @@ export function ProfileEditPage() {
           <button type="submit" disabled={saving} className="hm-btn-primary">
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             Save Profile
+          </button>
+        </div>
+      </form>
+
+      {/* Change Password Card */}
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setPwMessage(null);
+          if (newPassword.length < 8) {
+            setPwMessage({ type: 'err', text: 'Password must be at least 8 characters long.' });
+            return;
+          }
+          if (newPassword !== confirmPassword) {
+            setPwMessage({ type: 'err', text: 'Passwords do not match.' });
+            return;
+          }
+          setPwSaving(true);
+          try {
+            const { error } = await supabase.auth.updateUser({ password: newPassword });
+            if (error) throw error;
+            setNewPassword('');
+            setConfirmPassword('');
+            setPwMessage({ type: 'ok', text: 'Password updated successfully! Use your new password next time you sign in.' });
+          } catch (err) {
+            setPwMessage({ type: 'err', text: err instanceof Error ? err.message : 'Failed to update password.' });
+          } finally {
+            setPwSaving(false);
+          }
+        }}
+        className="hm-card p-6 space-y-4"
+      >
+        <div className="flex items-center gap-2.5 border-b border-cream/10 pb-3">
+          <KeyRound className="w-5 h-5 text-lime" />
+          <div>
+            <h2 className="font-display font-semibold text-cream">Security &amp; Change Password</h2>
+            <p className="text-xs text-cream/55">Replace your temporary onboarding password with a strong personal password.</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-mono text-cream/60 mb-1">New Password (min 8 chars) *</label>
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="hm-input"
+              placeholder="Enter new password"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-mono text-cream/60 mb-1">Confirm New Password *</label>
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="hm-input"
+              placeholder="Re-enter new password"
+            />
+          </div>
+        </div>
+
+        {pwMessage && (
+          <div
+            className={`p-3 rounded-lg text-sm flex items-center gap-2 ${
+              pwMessage.type === 'ok'
+                ? 'bg-lime/15 text-lime border border-lime/40'
+                : 'bg-red-500/15 text-red-300 border border-red-500/40'
+            }`}
+          >
+            {pwMessage.type === 'ok' && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+            <span>{pwMessage.text}</span>
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <button type="submit" disabled={pwSaving} className="hm-btn-secondary">
+            {pwSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4 text-lime" />}
+            Update Password
           </button>
         </div>
       </form>

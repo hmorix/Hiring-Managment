@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
 
 import {
-  Award, CheckCircle2, FileText, Loader2, Mail, Plus, Search,
+  Award, Calendar, CheckCircle2, ClipboardCheck, FileText, Loader2, Mail, Plus, Search,
   Settings, Trash2, User, UserMinus, Users, X, XCircle, Briefcase
 } from 'lucide-react';
 import { supabase, type JobApplication, type Profile } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { downloadOfficialDocumentPdf } from '../lib/pdfGenerator';
 
-type AdminTab = 'applications' | 'people' | 'jobs' | 'certificates' | 'email_logs';
+type AdminTab = 'applications' | 'people' | 'leaves' | 'jobs' | 'certificates' | 'email_logs';
 
 export function HRConsolePage() {
   const { session } = useAuth();
@@ -205,6 +205,7 @@ export function HRConsolePage() {
         {([
           { key: 'applications', label: 'Applications', icon: FileText },
           { key: 'people', label: 'People & Interns', icon: Users },
+          { key: 'leaves', label: 'Leave Requests', icon: Calendar },
           { key: 'jobs', label: 'Job Postings', icon: Briefcase },
           { key: 'certificates', label: 'Issue Docs', icon: Award },
           { key: 'email_logs', label: 'Email Logs', icon: Mail },
@@ -341,6 +342,28 @@ export function HRConsolePage() {
                         <Award className="w-3.5 h-3.5" />
                       </button>
                       <button
+                        onClick={async () => {
+                          if (!confirm(`Seed default onboarding checklist for ${p.full_name}?`)) return;
+                          const { data: existing } = await supabase.from('onboarding_tasks').select('id').eq('user_id', p.id).limit(1);
+                          if (existing && existing.length > 0) {
+                            alert(`${p.full_name} already has onboarding tasks.`);
+                            return;
+                          }
+                          await supabase.from('onboarding_tasks').insert([
+                            { user_id: p.id, phase: 'onboarding', title: 'Upload Profile Photo & Update Bio', description: 'Upload a professional headshot to HMorix Storage for your ID badge & certificate.' },
+                            { user_id: p.id, phase: 'onboarding', title: 'Submit Educational Qualification & College NOC', description: 'Upload degree marksheet / enrollment proof in the Qualification Vault.' },
+                            { user_id: p.id, phase: 'onboarding', title: 'Upload Government ID Proof (Aadhaar / PAN)', description: 'Required for HR compliance and stipend/payroll verification.' },
+                            { user_id: p.id, phase: 'onboarding', title: 'Acknowledge Offer Letter & NDA Policy', description: 'Review your generated Offer Letter and confidentiality agreement.' },
+                            { user_id: p.id, phase: 'onboarding', title: 'First Attendance Punch-In & Workspace Login', description: 'Log into team.hmorix.in and complete your first daily attendance check-in.' },
+                            { user_id: p.id, phase: 'onboarding', title: 'Change Temporary Password & Secure Account', description: 'Visit /portal/edit-profile and replace your temporary password.' }
+                          ]);
+                          alert(`Seeded 6 onboarding tasks for ${p.full_name}!`);
+                        }}
+                        title="Seed Default Onboarding Checklist"
+                        className="p-1.5 rounded bg-obsidian-3 border border-cream/10 hover:border-lime/40 text-cream/70 hover:text-lime transition">
+                        <ClipboardCheck className="w-3.5 h-3.5" />
+                      </button>
+                      <button
                         onClick={() => offboardPerson(p)}
                         title="Initiate Offboarding"
                         className="p-1.5 rounded bg-obsidian-3 border border-cream/10 hover:border-orange-400/40 text-cream/70 hover:text-orange-300 transition">
@@ -435,6 +458,9 @@ export function HRConsolePage() {
         </div>
       )}
 
+      {/* LEAVE REQUESTS TAB */}
+      {tab === 'leaves' && <LeaveRequestsTab search={search} />}
+
       {/* EMAIL LOGS TAB */}
       {tab === 'email_logs' && <EmailLogsTab />}
 
@@ -502,6 +528,140 @@ export function HRConsolePage() {
               </div>
             )}
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LeaveRequestsTab({ search }: { search: string }) {
+  const { session, profile } = useAuth();
+  interface HRLeaveRow {
+    id: string;
+    user_id: string;
+    leave_type: string;
+    start_date: string;
+    end_date: string;
+    reason: string;
+    status: 'pending' | 'approved' | 'rejected';
+    created_at: string;
+    profiles?: { full_name: string; email: string; employee_code: string; designation: string } | null;
+  }
+  const [rows, setRows] = useState<HRLeaveRow[]>([]);
+  const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [loading, setLoading] = useState(true);
+  const [actingId, setActingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase
+      .from('leave_requests')
+      .select('*, profiles!user_id(full_name, email, employee_code, designation)')
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        setRows((data as HRLeaveRow[]) || []);
+        setLoading(false);
+      });
+  }, []);
+
+  const decideLeave = async (row: HRLeaveRow, decision: 'approved' | 'rejected') => {
+    if (!profile) return;
+    setActingId(row.id);
+    await supabase
+      .from('leave_requests')
+      .update({ status: decision, reviewed_by: profile.id })
+      .eq('id', row.id);
+    setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, status: decision } : r)));
+
+    if (session && row.profiles?.email) {
+      await fetch('/api/send-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({
+          to: row.profiles.email,
+          subject: `Leave Request ${decision.toUpperCase()} — ${row.start_date} to ${row.end_date}`,
+          templateType: 'leave_decision',
+          html: `
+            <div style="background:#0D0D0D;color:#EAE8E3;font-family:Inter,Arial,sans-serif;padding:32px;border-radius:12px;max-width:620px;margin:0 auto;border:1px solid #262626;">
+              <p style="color:#C8FF00;font-family:monospace;font-size:12px;letter-spacing:2px;">HMORIX TECHNOLOGIES • HR</p>
+              <h1 style="font-size:22px;color:#EAE8E3;margin:12px 0;">Leave Request ${decision === 'approved' ? 'Approved' : 'Rejected'}</h1>
+              <p style="color:#CFCBC4;">Hi ${row.profiles.full_name}, your <strong>${row.leave_type}</strong> leave from <strong>${row.start_date}</strong> to <strong>${row.end_date}</strong> has been <strong style="color:${decision === 'approved' ? '#C8FF00' : '#F87171'};">${decision.toUpperCase()}</strong>.</p>
+              <p style="color:#9CA3AF;font-size:13px;">Reason: ${row.reason}</p>
+            </div>
+          `
+        })
+      });
+    }
+    setActingId(null);
+  };
+
+  const visible = rows.filter((r) => {
+    const matchStatus = filter === 'all' || r.status === filter;
+    const q = search.toLowerCase();
+    const matchSearch =
+      !q ||
+      (r.profiles?.full_name || '').toLowerCase().includes(q) ||
+      (r.profiles?.email || '').toLowerCase().includes(q) ||
+      r.leave_type.toLowerCase().includes(q);
+    return matchStatus && matchSearch;
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2">
+        {(['all', 'pending', 'approved', 'rejected'] as const).map((f) => (
+          <button
+            key={f}
+            onClick={() => setFilter(f)}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-mono capitalize transition ${
+              filter === f ? 'bg-lime text-obsidian font-semibold' : 'bg-obsidian-2 text-cream/65 hover:text-cream border border-cream/10'
+            }`}
+          >
+            {f}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <p className="text-cream/60 text-sm">Loading leave requests...</p>
+      ) : visible.length === 0 ? (
+        <div className="hm-card p-8 text-center text-cream/60 text-sm">No leave requests found.</div>
+      ) : (
+        <div className="space-y-3">
+          {visible.map((r) => (
+            <div key={r.id} className="hm-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-display font-semibold text-cream">{r.profiles?.full_name || 'Member'}</span>
+                  <span className="text-xs font-mono text-cream/50">{r.profiles?.employee_code}</span>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase border ${
+                    r.status === 'approved' ? 'bg-lime/15 text-lime border-lime/40' :
+                    r.status === 'rejected' ? 'bg-red-500/15 text-red-300 border-red-500/40' :
+                    'bg-yellow-500/15 text-yellow-300 border-yellow-500/40'
+                  }`}>{r.status}</span>
+                </div>
+                <div className="text-xs font-mono text-lime">
+                  {r.leave_type} · {r.start_date} → {r.end_date}
+                </div>
+                <p className="text-xs text-cream/70">{r.reason}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  disabled={actingId === r.id || r.status === 'approved'}
+                  onClick={() => decideLeave(r, 'approved')}
+                  className="hm-btn-primary text-xs !py-1.5 !px-3 disabled:opacity-40"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                </button>
+                <button
+                  disabled={actingId === r.id || r.status === 'rejected'}
+                  onClick={() => decideLeave(r, 'rejected')}
+                  className="hm-btn-secondary text-xs !py-1.5 !px-3 text-red-300 border-red-500/30 hover:border-red-400 disabled:opacity-40"
+                >
+                  <XCircle className="w-3.5 h-3.5" /> Reject
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

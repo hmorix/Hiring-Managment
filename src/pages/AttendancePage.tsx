@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Calendar, CheckCircle2, Clock, XCircle, ChevronDown } from 'lucide-react';
+import { Calendar, CheckCircle2, Clock, Download, XCircle, ChevronDown } from 'lucide-react';
 import { supabase, type AttendanceLog } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { downloadPayslipPdf } from '../lib/pdfGenerator';
 
 interface LeaveRequest {
   id: string;
@@ -19,6 +20,7 @@ export function AttendancePage() {
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'attendance' | 'leave'>('attendance');
+  const [payslipMonth, setPayslipMonth] = useState(new Date().toISOString().slice(0, 7));
 
   // Leave form
   const [leaveType, setLeaveType] = useState('Casual');
@@ -109,6 +111,51 @@ export function AttendancePage() {
           </div>
         ))}
       </div>
+
+      {/* Monthly Stipend / Payslip PDF Generator */}
+      {profile && (
+        <div className="hm-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-lime/25">
+          <div>
+            <div className="font-mono text-xs text-lime uppercase">Monthly Stipend / Payroll Slip</div>
+            <div className="text-sm text-cream/70 mt-0.5">
+              Download your official PDF statement calculated from verified attendance logs &amp; package ({profile.stipend_or_ctc || 'As Agreed'}).
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <input
+              type="month"
+              value={payslipMonth}
+              onChange={(e) => setPayslipMonth(e.target.value)}
+              className="hm-input !w-auto text-xs font-mono"
+            />
+            <button
+              onClick={() => {
+                const monthLogs = logs.filter((l) => l.work_date?.startsWith(payslipMonth));
+                const daysPresent = monthLogs.filter((l) => l.status === 'present' || l.status === 'late').length;
+                const halfDays = monthLogs.filter((l) => l.status === 'half_day').length;
+                const approvedLeaves = leaves.filter((lv) => lv.status === 'approved' && lv.start_date?.startsWith(payslipMonth)).length;
+                const totalMinutes = monthLogs.reduce((acc, l) => acc + (l.total_minutes || 0), 0);
+                downloadPayslipPdf({
+                  fullName: profile.full_name,
+                  email: profile.email,
+                  employeeCode: profile.employee_code,
+                  designation: profile.designation,
+                  department: profile.department,
+                  stipendOrCtc: profile.stipend_or_ctc,
+                  monthYear: payslipMonth,
+                  daysPresent,
+                  halfDays,
+                  approvedLeaves,
+                  totalMinutes
+                });
+              }}
+              className="hm-btn-primary text-xs whitespace-nowrap"
+            >
+              <Download className="w-4 h-4" /> Download Payslip PDF
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex gap-2 border-b" style={{ borderColor: 'rgba(234,232,227,0.1)' }}>

@@ -142,6 +142,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         phase: 'onboarding',
         title: 'First Attendance Punch-In & Workspace Login',
         description: 'Log into team.hmorix.in and complete your first daily attendance check-in.'
+      },
+      {
+        user_id: newUserId,
+        phase: 'onboarding',
+        title: 'Change Temporary Password & Secure Account',
+        description: 'Visit /portal/edit-profile and replace your temporary password with a personal password.'
       }
     ];
     await supabase.from('onboarding_tasks').insert(defaultChecklist);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Award, CheckCircle2, Copy, Download, Search, ShieldCheck, XCircle } from 'lucide-react';
+import { Award, CheckCircle2, Copy, Download, ExternalLink, Search, ShieldCheck, XCircle } from 'lucide-react';
 import { supabase, type GeneratedDocument } from '../lib/supabase';
 import { downloadOfficialDocumentPdf } from '../lib/pdfGenerator';
 import { HMorixLogo } from '../components/HMorixLogo';
@@ -154,6 +154,26 @@ export function VerifyCertificatePage() {
               <Award className="w-4 h-4 text-lime" /> Signed by Harsh Sharma, Founder &amp; CEO
             </div>
             <div className="flex flex-wrap gap-2.5">
+              <a
+                href={(() => {
+                  const issued = new Date(doc.issued_at || Date.now());
+                  const params = new URLSearchParams({
+                    startTask: 'CERTIFICATION_NAME',
+                    name: `${doc.role_title} (${doc.doc_type.replace(/_/g, ' ')})`,
+                    organizationName: 'HMorix Technologies',
+                    issueYear: String(issued.getFullYear()),
+                    issueMonth: String(issued.getMonth() + 1),
+                    certUrl: `https://hrm.hmorix.in/verify/${doc.certificate_code}`,
+                    certId: doc.certificate_code
+                  });
+                  return `https://www.linkedin.com/profile/add?${params.toString()}`;
+                })()}
+                target="_blank"
+                rel="noreferrer"
+                className="hm-btn-secondary text-xs"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-lime" /> Add to LinkedIn
+              </a>
               <button onClick={copyVerifyLink} className="hm-btn-secondary text-xs">
                 <Copy className="w-3.5 h-3.5 text-lime" /> {copied ? 'Link Copied!' : 'Copy Verify Link'}
               </button>
