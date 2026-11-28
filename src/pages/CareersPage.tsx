@@ -73,6 +73,10 @@ export function CareersPage() {
   const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedJob) return;
+    if (!resumeFile) {
+      setErrorMsg('Please upload your Resume (PDF, PNG, or JPG) before submitting.');
+      return;
+    }
     setSubmitting(true);
     setErrorMsg('');
 
@@ -319,11 +323,13 @@ export function CareersPage() {
 
                   {/* Supabase Bucket Uploads */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                    <label className="p-3 rounded-xl bg-obsidian-3 border border-dashed border-cream/20 hover:border-lime/50 cursor-pointer text-center">
+                    <label className={`p-3 rounded-xl bg-obsidian-3 border border-dashed cursor-pointer text-center transition ${
+                      !resumeFile && errorMsg.includes('Resume') ? 'border-red-500/70' : 'border-cream/20 hover:border-lime/50'
+                    }`}>
                       <Upload className="w-4 h-4 text-lime mx-auto mb-1" />
                       <div className="text-xs font-medium text-cream">Resume (PDF) *</div>
                       <div className="text-[11px] text-cream/50 truncate mt-0.5">{resumeFile ? resumeFile.name : 'Choose PDF'}</div>
-                      <input required type="file" accept=".pdf,.png,.jpg" className="hidden" onChange={(e) => setResumeFile(e.target.files?.[0] || null)} />
+                      <input type="file" accept=".pdf,.png,.jpg" className="hidden" onChange={(e) => setResumeFile(e.target.files?.[0] || null)} />
                     </label>
                     <label className="p-3 rounded-xl bg-obsidian-3 border border-dashed border-cream/20 hover:border-lime/50 cursor-pointer text-center">
                       <Upload className="w-4 h-4 text-lime mx-auto mb-1" />
